@@ -11,17 +11,25 @@ use Core\Exceptions\CircularDependencyException;
 class Container
 {
     private array $bindings;
+    private array $singletons;
+    private array $singletonInstances = [];
     private ResolutionChain $resolutionChain;
 
-    public function __construct(?array $bindings = null)
+    public function __construct(?array $bindings = null, ?array $singletons = null)
     {
         $this->bindings = $bindings ?? require __DIR__ . '/../bindings.php';
+        $this->singletons = $singletons ?? require __DIR__ . '/../singletons.php';
         $this->resolutionChain = new ResolutionChain();
     }
 
     public function make(string $class): object
     {
         $className = $this->resolveConcreteClassName($class);
+
+        if (isset($this->singletonInstances[$className])) {
+            return $this->singletonInstances[$className];
+        }
+
         $reflection = new ReflectionClass($className);
 
         if ($this->resolutionChain->isResolving($className)) {
@@ -36,7 +44,8 @@ class Container
 
         if (count($constructorParameters) === 0) {
             $this->resolutionChain->removeFromChain($className);
-            return $reflection->newInstance();
+
+            return $this->setIfSingletonInstance($className, $reflection->newInstance());
         }
 
         $instance = $reflection->newInstanceArgs(array_map(function (ReflectionParameter $parameter) {
@@ -53,6 +62,15 @@ class Container
 
         $this->resolutionChain->removeFromChain($className);
 
+        return $this->setIfSingletonInstance($className, $instance);
+    }
+
+    private function setIfSingletonInstance(string $className, object $instance): object
+    {
+        if (in_array($className, $this->singletons, true)) {
+            $this->singletonInstances[$className] = $instance;
+        }
+
         return $instance;
     }
 
@@ -65,11 +83,15 @@ class Container
         }
 
         if ($reflection->isInterface()) {
-            if (!isset($this->bindings[$abstract])) {
-                throw new Exception("No binding found for {$abstract} interface.");
+            if (isset($this->bindings[$abstract])) {
+                return $this->bindings[$abstract];
             }
 
-            return $this->bindings[$abstract];
+            if (isset($this->singletons[$abstract])) {
+                return $this->singletons[$abstract];
+            }
+
+            throw new Exception("No binding found for {$abstract} interface.");
         }
 
         return $abstract;
