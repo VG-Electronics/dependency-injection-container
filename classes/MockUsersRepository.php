@@ -14,6 +14,6 @@ final readonly class MockUsersRepository implements UsersRepositoryInterface
 
     public function getById(int $id): UserInterface
     {
-        return $this->cache->get($id);
+        return $this->cache->get("users:$id");
     }
 }
