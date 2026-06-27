@@ -1,6 +1,6 @@
 <?php
 
-require_once 'autoloader.php';
+require __DIR__ . '/vendor/autoload.php';
 
 use Contracts\UsersRepositoryInterface;
 use Core\Container;
